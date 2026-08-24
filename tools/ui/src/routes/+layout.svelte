@@ -148,6 +148,11 @@
 		void chatStore.syncRemoteRunningStreams();
 		// no-op unless the current URL is an MCP OAuth redirect callback
 		void mcpStore.completeOAuthCallback();
+
+		// reconnects a server here when its OAuth flow completes in another
+		// window/tab (the Authorize popup), which otherwise leaves this
+		// window's card on its last ("Unauthorized") result until reloaded
+		return mcpStore.subscribeToOAuthStatus();
 	});
 
 	// refresh that snapshot when the tab returns to the foreground, a stream may have advanced

@@ -477,6 +477,7 @@ class MCPStore implements McpHealthHost {
 			mcpResourceStore.setLoading(false);
 		}
 	}
+
 	/**
 	 * Fetch resources from a specific server.
 	 * Updates mcpResourceStore with the results.
@@ -510,7 +511,6 @@ class MCPStore implements McpHealthHost {
 			console.error(`[MCPStore][${serverName}] Failed to fetch resources:`, error);
 		}
 	}
-
 	/**
 	 * Resolve which configured MCP server owns a given tool name. Looks at
 	 * active connections first (fast path), then falls back to per-server
@@ -1163,6 +1163,35 @@ class MCPStore implements McpHealthHost {
 			error: null,
 			isInitializing: false,
 			toolCount: 0
+		});
+	}
+
+	/**
+	 * React to OAuth completing in another window/tab for one of our servers
+	 * (typically the small Authorize popup, which runs its own
+	 * completeOAuthCallback and closes itself rather than returning here).
+	 * Without this, the originating window's card stays on its last
+	 * ("Unauthorized") health-check result until something else happens to
+	 * re-run it, e.g. a manual reload.
+	 */
+	subscribeToOAuthStatus(): () => void {
+		if (!browser) {
+			return () => {};
+		}
+
+		return BrowserMcpOAuthProvider.subscribeStatus((status) => {
+			if (status.phase !== 'complete') {
+				return;
+			}
+
+			const server = this.getServers().find((s) => s.id === status.serverId);
+
+			if (!server) {
+				return;
+			}
+
+			this.clearHealthCheck(status.serverId);
+			void this.runHealthCheck(server, server.enabled);
 		});
 	}
 

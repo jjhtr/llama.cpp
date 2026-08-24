@@ -38,7 +38,6 @@ let interactiveAuthorizationWindow: Window | null = null;
 // racing the callback). Keyed by state since that's the one value both a
 // legitimate re-entry and a genuine duplicate call have in common.
 const inFlightCallbacksByState = new Map<string, Promise<McpOAuthCallbackResult | null>>();
-
 // States that were claimed and consumed (successfully or not) by this window,
 // so a later duplicate call for the same state - past the inFlight map above,
 // e.g. a second onMount after the first exchange already finished - resolves
@@ -321,90 +320,6 @@ export class BrowserMcpOAuthProvider implements OAuthClientProvider {
 		return promise;
 	}
 
-	private static async exchangeCallback(
-		url: URL,
-		state: string
-	): Promise<McpOAuthCallbackResult | null> {
-		const session = findSessionByState(state);
-
-		if (!session) {
-			if (consumedStates.has(state)) {
-				// Already consumed by a concurrent call in another window/tab (the
-				// state is cleared as soon as a session claims it, below) - nothing
-				// left to do.
-				return null;
-			}
-
-			throw new Error('No pending MCP OAuth session matches this callback');
-		}
-
-		// Claim the session before doing anything async: this is what a
-		// concurrent completion in another window/tab sees to know the
-		// (single-use) code has already been claimed.
-		consumedStates.add(state);
-		writeSession(session.serverId, { state: undefined });
-
-		const error = url.searchParams.get(OAUTH_ERROR_PARAM);
-
-		if (error) {
-			publishStatus({
-				message: error,
-				phase: 'error',
-				serverId: session.serverId,
-				serverUrl: session.serverUrl,
-				timestamp: Date.now()
-			});
-
-			throw new Error(`MCP OAuth failed: ${error}`);
-		}
-
-		const authorizationCode = url.searchParams.get(OAUTH_CODE_PARAM);
-
-		if (!authorizationCode) {
-			throw new Error('Missing OAuth authorization code');
-		}
-
-		const provider = new BrowserMcpOAuthProvider({
-			redirectUrl: session.redirectUrl,
-			returnUrl: session.returnUrl,
-			serverId: session.serverId,
-			serverUrl: session.serverUrl,
-			useProxy: session.useProxy
-		});
-
-		// The token exchange bypasses the transport-layer fetch shim entirely
-		// (this runs on the standalone redirect-back page load, before any
-		// transport exists), so a proxied server needs its own fetchFn here -
-		// otherwise the token-endpoint POST goes directly to the target origin
-		// and gets blocked by CORS just like unproxied discovery would.
-		await auth(provider, {
-			authorizationCode,
-			fetchFn: session.useProxy ? createProxyingFetch() : undefined,
-			serverUrl: session.serverUrl
-		});
-		writeSession(session.serverId, { codeVerifier: undefined, state: undefined });
-		publishStatus({
-			phase: 'complete',
-			serverId: session.serverId,
-			serverUrl: session.serverUrl,
-			timestamp: Date.now()
-		});
-
-		const returnUrl = stripOAuthCallbackParams(new URL(session.returnUrl));
-
-		globalThis.history?.replaceState(null, '', returnUrl.href);
-
-		if (globalThis.opener) {
-			setTimeout(() => globalThis.close?.(), 500);
-		}
-
-		return {
-			returnUrl: returnUrl.href,
-			serverId: session.serverId,
-			serverUrl: session.serverUrl
-		};
-	}
-
 	constructor({ redirectUrl, returnUrl, serverId, serverUrl, useProxy }: McpOAuthProviderOptions) {
 		this.serverId = serverId;
 		this.serverUrl = serverUrl;
@@ -581,5 +496,89 @@ export class BrowserMcpOAuthProvider implements OAuthClientProvider {
 		}
 
 		return new URL(resource);
+	}
+
+	private static async exchangeCallback(
+		url: URL,
+		state: string
+	): Promise<McpOAuthCallbackResult | null> {
+		const session = findSessionByState(state);
+
+		if (!session) {
+			if (consumedStates.has(state)) {
+				// Already consumed by a concurrent call in another window/tab (the
+				// state is cleared as soon as a session claims it, below) - nothing
+				// left to do.
+				return null;
+			}
+
+			throw new Error('No pending MCP OAuth session matches this callback');
+		}
+
+		// Claim the session before doing anything async: this is what a
+		// concurrent completion in another window/tab sees to know the
+		// (single-use) code has already been claimed.
+		consumedStates.add(state);
+		writeSession(session.serverId, { state: undefined });
+
+		const error = url.searchParams.get(OAUTH_ERROR_PARAM);
+
+		if (error) {
+			publishStatus({
+				message: error,
+				phase: 'error',
+				serverId: session.serverId,
+				serverUrl: session.serverUrl,
+				timestamp: Date.now()
+			});
+
+			throw new Error(`MCP OAuth failed: ${error}`);
+		}
+
+		const authorizationCode = url.searchParams.get(OAUTH_CODE_PARAM);
+
+		if (!authorizationCode) {
+			throw new Error('Missing OAuth authorization code');
+		}
+
+		const provider = new BrowserMcpOAuthProvider({
+			redirectUrl: session.redirectUrl,
+			returnUrl: session.returnUrl,
+			serverId: session.serverId,
+			serverUrl: session.serverUrl,
+			useProxy: session.useProxy
+		});
+
+		// The token exchange bypasses the transport-layer fetch shim entirely
+		// (this runs on the standalone redirect-back page load, before any
+		// transport exists), so a proxied server needs its own fetchFn here -
+		// otherwise the token-endpoint POST goes directly to the target origin
+		// and gets blocked by CORS just like unproxied discovery would.
+		await auth(provider, {
+			authorizationCode,
+			fetchFn: session.useProxy ? createProxyingFetch() : undefined,
+			serverUrl: session.serverUrl
+		});
+		writeSession(session.serverId, { codeVerifier: undefined, state: undefined });
+		publishStatus({
+			phase: 'complete',
+			serverId: session.serverId,
+			serverUrl: session.serverUrl,
+			timestamp: Date.now()
+		});
+
+		const returnUrl = stripOAuthCallbackParams(new URL(session.returnUrl));
+
+		globalThis.history?.replaceState(null, '', returnUrl.href);
+
+		if (globalThis.opener) {
+			setTimeout(() => globalThis.close?.(), 500);
+		}
+
+		return {
+			returnUrl: returnUrl.href,
+			serverId: session.serverId,
+			serverUrl: session.serverUrl
+		};
 	}
 }
