@@ -216,6 +216,7 @@ describe('MCPService', () => {
 
 	it('builds the transport with the real target url, not the proxied url, when oauth is enabled', () => {
 		vi.stubGlobal('location', new URL('http://localhost:8080/'));
+		vi.stubGlobal('isSecureContext', true);
 
 		const config: MCPServerConfig = {
 			oauth: true,

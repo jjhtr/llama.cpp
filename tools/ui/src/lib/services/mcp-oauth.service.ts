@@ -213,6 +213,25 @@ function stripOAuthCallbackParams(url: URL): URL {
 }
 
 /**
+ * PKCE (required by the MCP OAuth spec) needs SubtleCrypto to hash the code
+ * verifier, and browsers only expose `crypto.subtle` in a "secure context":
+ * https:, or http: on localhost/127.0.0.1 specifically - not plain http: on
+ * any other hostname, even on a private network (e.g. `http://ryzen:8080`).
+ * Without this check that fails deep inside the PKCE library with an opaque
+ * "Cannot read properties of undefined (reading 'digest')".
+ */
+export function assertSecureContextForOAuth(): void {
+	if (!globalThis.isSecureContext) {
+		throw new Error(
+			'MCP OAuth requires a secure context (HTTPS, or http://localhost). ' +
+				`This page is served from ${globalThis.location?.origin ?? 'a non-secure origin'}, ` +
+				'so the browser has disabled the crypto APIs PKCE needs. Access the web UI over ' +
+				'HTTPS, or from localhost/127.0.0.1 on the machine running llama-server, to use OAuth.'
+		);
+	}
+}
+
+/**
  * Wraps `fetch` so OAuth discovery/registration/token requests for a proxied
  * server go through llama-server's `/cors-proxy` instead of hitting the
  * target origin directly from the browser (which would be blocked by CORS
@@ -417,20 +436,22 @@ export class BrowserMcpOAuthProvider implements OAuthClientProvider {
 	): Promise<void> {
 		this.beginInteractiveAuthorization(popup);
 
-		// A previous, still-in-flight attempt (e.g. Authorize clicked again
-		// before an earlier popup finished, or before its redirect ever
-		// completed) may have left a state/PKCE verifier pair behind. state()
-		// reuses whatever is stored for this serverId, but codeVerifier is
-		// regenerated fresh on every authInternal() call - so without this,
-		// starting a new attempt overwrites the verifier an older, still-live
-		// redirect depends on while keeping the same state, and the code that
-		// redirect eventually returns fails PKCE verification against the
-		// verifier this new attempt just wrote.
-		writeSession(serverId, { codeVerifier: undefined, state: undefined });
-
-		const provider = new BrowserMcpOAuthProvider({ serverId, serverUrl, useProxy });
-
 		try {
+			assertSecureContextForOAuth();
+
+			// A previous, still-in-flight attempt (e.g. Authorize clicked again
+			// before an earlier popup finished, or before its redirect ever
+			// completed) may have left a state/PKCE verifier pair behind. state()
+			// reuses whatever is stored for this serverId, but codeVerifier is
+			// regenerated fresh on every authInternal() call - so without this,
+			// starting a new attempt overwrites the verifier an older, still-live
+			// redirect depends on while keeping the same state, and the code that
+			// redirect eventually returns fails PKCE verification against the
+			// verifier this new attempt just wrote.
+			writeSession(serverId, { codeVerifier: undefined, state: undefined });
+
+			const provider = new BrowserMcpOAuthProvider({ serverId, serverUrl, useProxy });
+
 			await auth(provider, {
 				fetchFn: useProxy ? createProxyingFetch() : undefined,
 				serverUrl

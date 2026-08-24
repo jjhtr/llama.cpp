@@ -319,4 +319,28 @@ describe('BrowserMcpOAuthProvider', () => {
 			);
 		});
 	});
+
+	describe('startAuthorization', () => {
+		it('rejects immediately with a clear message outside a secure context, without touching the network', async () => {
+			vi.stubGlobal('isSecureContext', false);
+
+			const fetchMock = vi.fn();
+
+			vi.stubGlobal('fetch', fetchMock);
+
+			const popup = { close: vi.fn() } as unknown as Window;
+
+			await expect(
+				BrowserMcpOAuthProvider.startAuthorization(
+					'server-1',
+					'https://mcp.example.com/mcp',
+					false,
+					popup
+				)
+			).rejects.toThrow(/secure context/i);
+
+			expect(fetchMock).not.toHaveBeenCalled();
+			expect(popup.close).toHaveBeenCalled();
+		});
+	});
 });

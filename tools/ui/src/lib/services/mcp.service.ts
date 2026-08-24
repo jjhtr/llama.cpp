@@ -36,7 +36,10 @@ import {
 	MCPRefType,
 	MCPTransportType
 } from '$lib/enums';
-import { BrowserMcpOAuthProvider } from '$lib/services/mcp-oauth.service';
+import {
+	assertSecureContextForOAuth,
+	BrowserMcpOAuthProvider
+} from '$lib/services/mcp-oauth.service';
 import type {
 	ClientCapabilities,
 	Implementation,
@@ -471,6 +474,13 @@ export class MCPService {
 
 		const useProxy = config.useProxy ?? false;
 		const oauthEnabled = Boolean(config.oauth) && config.transport !== MCPTransportType.WEBSOCKET;
+
+		if (oauthEnabled) {
+			// Fails fast with a clear message instead of the opaque crash PKCE
+			// hits deep inside its SHA-256 step (see assertSecureContextForOAuth).
+			assertSecureContextForOAuth();
+		}
+
 		const authProvider = oauthEnabled
 			? (config.authProvider ??
 				new BrowserMcpOAuthProvider({ serverId: serverName, serverUrl: config.url, useProxy }))
