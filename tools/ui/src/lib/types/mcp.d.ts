@@ -11,6 +11,7 @@ import type {
 	Tool,
 	Transport
 } from '@modelcontextprotocol/sdk';
+import type { OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js';
 import type { ColorMode } from '$lib/enums';
 import type { HealthCheckStatus, MCPConnectionPhase, MCPLogLevel } from '$lib/enums/mcp.enums';
 import type { ToolSource } from '$lib/enums/tools.enums';
@@ -176,6 +177,7 @@ export interface HealthCheckParams {
 	url: string;
 	headers?: string;
 	useProxy?: boolean;
+	oauth?: boolean;
 }
 
 export type MCPServerConfig = {
@@ -188,6 +190,10 @@ export type MCPServerConfig = {
 	requestTimeoutMs?: number;
 	capabilities?: ClientCapabilities;
 	useProxy?: boolean;
+	/** Enable browser-local OAuth for this server (ignored for WebSocket transport). */
+	oauth?: boolean;
+	/** Override the default OAuth provider, e.g. for tests. */
+	authProvider?: OAuthClientProvider;
 };
 
 export type MCPClientConfig = {
@@ -224,6 +230,7 @@ export type MCPServerSettingsEntry = MCPServerDisplayInfo & {
 	headers?: string;
 	iconUrl?: string;
 	useProxy?: boolean;
+	oauth?: boolean;
 };
 
 /**

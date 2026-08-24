@@ -1,18 +1,40 @@
 <script lang="ts">
-	import { Pencil, RefreshCw, Trash2 } from '@lucide/svelte';
+	import { KeyRound, Pencil, RefreshCw, Trash2 } from '@lucide/svelte';
 	import { Button } from '$lib/components/ui/button';
 
 	interface Props {
 		isHealthChecking: boolean;
+		showAuthorize?: boolean;
 		onEdit: () => void;
 		onRefresh: () => void;
 		onDelete: () => void;
+		onAuthorize?: () => void;
 	}
 
-	let { isHealthChecking, onDelete, onEdit, onRefresh }: Props = $props();
+	let {
+		isHealthChecking,
+		onAuthorize,
+		onDelete,
+		onEdit,
+		onRefresh,
+		showAuthorize = false
+	}: Props = $props();
 </script>
 
 <div class="flex shrink-0 items-center gap-1">
+	{#if showAuthorize && onAuthorize}
+		<Button
+			variant="ghost"
+			size="icon"
+			class="h-7 w-7"
+			onclick={onAuthorize}
+			aria-label="Authorize"
+			title="Authorize with the MCP server via OAuth"
+		>
+			<KeyRound class="h-3.5 w-3.5" />
+		</Button>
+	{/if}
+
 	<Button variant="ghost" size="icon" class="h-7 w-7" onclick={onEdit} aria-label="Edit">
 		<Pencil class="h-3.5 w-3.5" />
 	</Button>

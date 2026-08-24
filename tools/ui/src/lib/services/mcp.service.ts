@@ -36,6 +36,7 @@ import {
 	MCPRefType,
 	MCPTransportType
 } from '$lib/enums';
+import { BrowserMcpOAuthProvider } from '$lib/services/mcp-oauth.service';
 import type {
 	ClientCapabilities,
 	Implementation,
@@ -469,6 +470,11 @@ export class MCPService {
 		}
 
 		const useProxy = config.useProxy ?? false;
+		const oauthEnabled = Boolean(config.oauth) && config.transport !== MCPTransportType.WEBSOCKET;
+		const authProvider = oauthEnabled
+			? (config.authProvider ??
+				new BrowserMcpOAuthProvider({ serverId: serverName, serverUrl: config.url, useProxy }))
+			: undefined;
 		const requestInit: RequestInit = {};
 
 		if (config.headers) {
@@ -506,14 +512,24 @@ export class MCPService {
 			};
 		}
 
+		// When OAuth is enabled, the transport's base `url` must be the real
+		// target - the MCP SDK derives OAuth discovery/registration/token
+		// endpoints from it (`auth(provider, { serverUrl: this._url, ... })`).
+		// A pre-proxied base url would make it look for those endpoints on
+		// llama-server itself instead of the real MCP server. The diagnostic
+		// fetch shim below proxies the actual network calls instead.
+		const buildTransportUrl = () =>
+			useProxy && !oauthEnabled ? buildProxiedUrl(config.url) : new URL(config.url);
+
 		if (config.transport === MCPTransportType.SSE) {
-			const url = useProxy ? buildProxiedUrl(config.url) : new URL(config.url);
+			const url = buildTransportUrl();
 			const { disable: stopPhaseLogging, fetch: diagnosticFetch } = this.createDiagnosticFetch(
 				serverName,
 				config,
 				requestInit,
 				url,
 				useProxy,
+				oauthEnabled,
 				onLog
 			);
 
@@ -524,6 +540,7 @@ export class MCPService {
 			return {
 				stopPhaseLogging,
 				transport: new SSEClientTransport(url, {
+					authProvider,
 					eventSourceInit: { fetch: diagnosticFetch },
 					fetch: diagnosticFetch,
 					requestInit
@@ -532,13 +549,14 @@ export class MCPService {
 			};
 		}
 
-		const url = useProxy ? buildProxiedUrl(config.url) : new URL(config.url);
+		const url = buildTransportUrl();
 		const { disable: stopPhaseLogging, fetch: diagnosticFetch } = this.createDiagnosticFetch(
 			serverName,
 			config,
 			requestInit,
 			url,
 			useProxy,
+			oauthEnabled,
 			onLog
 		);
 
@@ -554,6 +572,7 @@ export class MCPService {
 			return {
 				stopPhaseLogging,
 				transport: new StreamableHTTPClientTransport(url, {
+					authProvider,
 					fetch: diagnosticFetch,
 					requestInit
 				}),
@@ -566,6 +585,7 @@ export class MCPService {
 				return {
 					stopPhaseLogging,
 					transport: new SSEClientTransport(url, {
+						authProvider,
 						eventSourceInit: { fetch: diagnosticFetch },
 						fetch: diagnosticFetch,
 						requestInit
@@ -896,6 +916,7 @@ export class MCPService {
 		baseInit: RequestInit,
 		targetUrl: URL,
 		useProxy: boolean,
+		oauthEnabled = false,
 		onLog?: (log: MCPConnectionLog) => void
 	): {
 		fetch: typeof fetch;
@@ -925,18 +946,33 @@ export class MCPService {
 
 					if (requestUrlStr) {
 						const parsedRequestUrl = new URL(requestUrlStr, window.location.origin);
-
-						if (
+						const alreadyProxied =
 							parsedRequestUrl.origin === window.location.origin &&
-							!parsedRequestUrl.pathname.includes(CORS_PROXY_ENDPOINT)
-						) {
+							parsedRequestUrl.pathname.includes(CORS_PROXY_ENDPOINT);
+
+						let proxiedUrl: URL | undefined;
+
+						if (!alreadyProxied && parsedRequestUrl.origin === window.location.origin) {
+							// Some SDK internals resolve a path-only URL against the page
+							// origin (e.g. SSE reconnection); retarget it at the real server.
 							const originalConfigUrl = new URL(config.url);
 							const realTargetUrl = new URL(
 								parsedRequestUrl.pathname + parsedRequestUrl.search,
 								originalConfigUrl.origin
 							);
-							const proxiedUrl = buildProxiedUrl(realTargetUrl.href);
 
+							proxiedUrl = buildProxiedUrl(realTargetUrl.href);
+						} else if (!alreadyProxied && oauthEnabled) {
+							// With OAuth, the transport's base url is the real (unproxied)
+							// target - see the comment on buildTransportUrl in
+							// createTransport - so absolute requests the SDK builds itself
+							// (well-known discovery, dynamic client registration, token
+							// endpoint) land here as direct, cross-origin URLs and still
+							// need to be routed through the CORS proxy.
+							proxiedUrl = buildProxiedUrl(requestUrlStr);
+						}
+
+						if (proxiedUrl) {
 							if (typeof input === 'string') {
 								input = proxiedUrl.href;
 							} else if (input instanceof URL) {

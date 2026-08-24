@@ -143,6 +143,7 @@ export class MCPHealthCheckManager {
 			const serverConfig: MCPServerConfig = {
 				handshakeTimeoutMs: DEFAULT_MCP_CONFIG.connectionTimeoutMs,
 				headers,
+				oauth: server.oauth,
 				requestTimeoutMs: timeoutMs,
 				transport: detectMcpTransportFromUrl(trimmedUrl),
 				url: trimmedUrl,

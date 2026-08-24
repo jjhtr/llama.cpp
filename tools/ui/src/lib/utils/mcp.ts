@@ -113,6 +113,7 @@ export function parseMcpServerSettings(rawServers: unknown): MCPServerSettingsEn
 			headers: headers || undefined,
 			id,
 			name: (entry as { name?: string })?.name,
+			oauth: Boolean((entry as { oauth?: unknown })?.oauth),
 			url,
 			useProxy: Boolean((entry as { useProxy?: unknown })?.useProxy)
 		} satisfies MCPServerSettingsEntry;

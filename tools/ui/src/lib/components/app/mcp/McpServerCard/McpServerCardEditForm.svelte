@@ -7,9 +7,16 @@
 		serverId: string;
 		serverUrl: string;
 		serverUseProxy?: boolean;
+		serverOAuth?: boolean;
 		/** Current automatic label, prefilled so the user can customize it. */
 		serverLabel?: string;
-		onSave: (url: string, headers: string, useProxy: boolean, name?: string) => void;
+		onSave: (
+			url: string,
+			headers: string,
+			useProxy: boolean,
+			oauth: boolean,
+			name?: string
+		) => void;
 		onCancel: () => void;
 	}
 
@@ -18,6 +25,7 @@
 		onSave,
 		serverId,
 		serverLabel = '',
+		serverOAuth = false,
 		serverUrl,
 		serverUseProxy = false
 	}: Props = $props();
@@ -26,6 +34,7 @@
 	let editName = $derived(serverLabel);
 	let editHeaders = $state('');
 	let editUseProxy = $derived(serverUseProxy);
+	let editOAuth = $derived(serverOAuth);
 
 	let urlError = $derived.by(() => {
 		if (!editUrl.trim()) return 'URL is required';
@@ -51,7 +60,7 @@
 		// actual edit becomes a persisted custom display name.
 		const name = editName.trim() !== serverLabel.trim() ? editName.trim() : undefined;
 
-		onSave(editUrl.trim(), editHeaders.trim(), editUseProxy, name);
+		onSave(editUrl.trim(), editHeaders.trim(), editUseProxy, editOAuth, name);
 	}
 
 	function handleSubmit(event: SubmitEvent) {
@@ -59,10 +68,17 @@
 		handleSave();
 	}
 
-	export function setInitialValues(url: string, headers: string, useProxy: boolean, name = '') {
+	export function setInitialValues(
+		url: string,
+		headers: string,
+		useProxy: boolean,
+		oauth: boolean,
+		name = ''
+	) {
 		editUrl = url;
 		editHeaders = headers;
 		editUseProxy = useProxy;
+		editOAuth = oauth;
 		editName = name;
 	}
 </script>
@@ -77,9 +93,11 @@
 			onNameChange={(v) => (editName = v)}
 			headers={editHeaders}
 			useProxy={editUseProxy}
+			oauth={editOAuth}
 			onUrlChange={(v) => (editUrl = v)}
 			onHeadersChange={(v) => (editHeaders = v)}
 			onUseProxyChange={(v) => (editUseProxy = v)}
+			onOAuthChange={(v) => (editOAuth = v)}
 			urlError={editUrl ? urlError : null}
 			id={serverId}
 		/>

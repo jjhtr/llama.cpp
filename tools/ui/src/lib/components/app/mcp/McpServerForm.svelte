@@ -16,9 +16,11 @@
 		/** Shown in the empty display name field, e.g. the current automatic label. */
 		namePlaceholder?: string;
 		useProxy?: boolean;
+		oauth?: boolean;
 		onUrlChange: (url: string) => void;
 		onHeadersChange: (headers: string) => void;
 		onUseProxyChange?: (useProxy: boolean) => void;
+		onOAuthChange?: (oauth: boolean) => void;
 		urlError?: string | null;
 		id?: string;
 		/**
@@ -44,8 +46,10 @@
 		id = 'server',
 		name = '',
 		namePlaceholder = 'Name reported by the server',
+		oauth = false,
 		onHeadersChange,
 		onNameChange,
+		onOAuthChange,
 		onUrlChange,
 		onUseProxyChange,
 		required = false,
@@ -253,6 +257,21 @@
 						flag)</span
 					>
 				{/if}
+			</span>
+		</label>
+	{/if}
+
+	{#if !isWebSocket && onOAuthChange}
+		<label class="mt-3 flex items-start gap-2 cursor-pointer">
+			<Switch
+				class="mt-1"
+				id="use-oauth-{id}"
+				checked={oauth}
+				onCheckedChange={(checked) => onOAuthChange?.(checked)}
+			/>
+
+			<span class="text-xs text-muted-foreground">
+				Use OAuth (authorize via the server's own login page instead of a static header)
 			</span>
 		</label>
 	{/if}

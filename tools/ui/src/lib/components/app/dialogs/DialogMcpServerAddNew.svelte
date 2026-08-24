@@ -33,6 +33,7 @@
 	}
 	let newServerHeaders = $state('');
 	let newServerUseProxy = $state(false);
+	let newServerOAuth = $state(false);
 
 	let newServerWantsAuthorization = $state(false);
 
@@ -208,6 +209,7 @@
 			previewRun++;
 			newServerHeaders = '';
 			newServerUseProxy = false;
+			newServerOAuth = false;
 			newServerWantsAuthorization = false;
 		}
 
@@ -230,6 +232,7 @@
 			enabled: true,
 			headers: newServerHeaders.trim() || undefined,
 			id: newServerId,
+			oauth: newServerOAuth,
 			url: newServerUrl.trim(),
 			useProxy: newServerUseProxy
 		});
@@ -281,9 +284,11 @@
 					onNameChange={handleNameChange}
 					headers={newServerHeaders}
 					useProxy={newServerUseProxy}
+					oauth={newServerOAuth}
 					onUrlChange={(v) => (newServerUrl = v)}
 					onHeadersChange={(v) => (newServerHeaders = v)}
 					onUseProxyChange={(v) => (newServerUseProxy = v)}
+					onOAuthChange={(v) => (newServerOAuth = v)}
 					urlError={newServerUrl ? newServerUrlError : null}
 					id="new-server"
 					bind:wantsAuthorization={newServerWantsAuthorization}

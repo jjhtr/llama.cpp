@@ -15,6 +15,7 @@ import { SETTINGS_KEYS } from '$lib/constants';
 import { CACHE, DEFAULT_MCP_CONFIG, MCP_RECONNECT, MCP_SERVER_ID_PREFIX } from '$lib/constants';
 import { ColorMode, HealthCheckStatus, MCPConnectionPhase, MCPRefType } from '$lib/enums';
 import { MCPService } from '$lib/services/mcp.service';
+import { BrowserMcpOAuthProvider } from '$lib/services/mcp-oauth.service';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { MCPHealthCheckManager, type McpHealthHost } from '$lib/stores/mcp/health.svelte';
 import { mcpResourceStore } from '$lib/stores/mcp/resources.svelte';
@@ -125,6 +126,7 @@ class MCPStore implements McpHealthHost {
 			headers: serverData.headers?.trim() || undefined,
 			id: serverData.id || (uuid() ?? `server-${Date.now()}`),
 			name: serverData.name,
+			oauth: serverData.oauth,
 			url: serverData.url.trim(),
 			useProxy: serverData.useProxy
 		};
@@ -168,6 +170,32 @@ class MCPStore implements McpHealthHost {
 		}
 
 		return mcpResourceStore.getAttachment(attachment.id) ?? null;
+	}
+
+	/**
+	 * Start (or resume) the interactive OAuth flow for a server, opening a
+	 * popup window that ends up redirected to the authorization server.
+	 * Call directly from a click handler so the popup isn't blocked.
+	 */
+	async authorizeServer(id: string): Promise<void> {
+		if (!browser) return;
+
+		const server = this.getServers().find((s) => s.id === id);
+
+		if (!server?.url.trim()) return;
+
+		const popup = window.open('', '_blank', 'width=500,height=700');
+
+		try {
+			await BrowserMcpOAuthProvider.startAuthorization(
+				id,
+				server.url.trim(),
+				server.useProxy ?? false,
+				popup
+			);
+		} catch (error) {
+			console.error(`[MCPStore] Failed to start OAuth authorization for ${id}:`, error);
+		}
 	}
 
 	/**
@@ -293,6 +321,40 @@ class MCPStore implements McpHealthHost {
 	}
 
 	/**
+	 * Complete a pending MCP OAuth flow if the current URL is the redirect
+	 * callback (state+code/error query params). Safe to call unconditionally
+	 * on every page load - it is a no-op otherwise.
+	 */
+	async completeOAuthCallback(): Promise<boolean> {
+		if (!browser) {
+			return false;
+		}
+
+		let result;
+
+		try {
+			result = await BrowserMcpOAuthProvider.completeCallbackFromLocation();
+		} catch (error) {
+			console.error('[MCPStore] Failed to complete MCP OAuth callback:', error);
+
+			return false;
+		}
+
+		if (!result) {
+			return false;
+		}
+
+		const server = this.getServers().find((s) => s.id === result.serverId);
+
+		if (server) {
+			this.clearHealthCheck(result.serverId);
+			await this.runHealthCheck(server, server.enabled);
+		}
+
+		return true;
+	}
+
+	/**
 	 * Convert current resource attachments to DatabaseMessageExtra[] and clear them.
 	 * Called during message send to persist resources with the user message.
 	 */
@@ -415,7 +477,6 @@ class MCPStore implements McpHealthHost {
 			mcpResourceStore.setLoading(false);
 		}
 	}
-
 	/**
 	 * Fetch resources from a specific server.
 	 * Updates mcpResourceStore with the results.
@@ -474,6 +535,7 @@ class MCPStore implements McpHealthHost {
 
 		return undefined;
 	}
+
 	getActiveFlowCount(): number {
 		return this.activeFlowCount;
 	}
@@ -1053,6 +1115,7 @@ class MCPStore implements McpHealthHost {
 			SETTINGS_KEYS.MCP_SERVERS,
 			JSON.stringify(servers.filter((s) => s.id !== id))
 		);
+		BrowserMcpOAuthProvider.clearServer(id);
 		this.clearHealthCheck(id);
 	}
 
@@ -1245,6 +1308,7 @@ class MCPStore implements McpHealthHost {
 		return {
 			handshakeTimeoutMs: connectionTimeoutMs,
 			headers,
+			oauth: entry.oauth,
 			requestTimeoutMs: this.getRequestTimeoutMs(),
 			transport: detectMcpTransportFromUrl(entry.url),
 			url: entry.url,

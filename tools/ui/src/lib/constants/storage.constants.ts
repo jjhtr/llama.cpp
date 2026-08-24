@@ -25,6 +25,11 @@ export const REASONING_EFFORT_DEFAULT_LOCALSTORAGE_KEY = `${STORAGE_APP_NAME}.re
 export const USER_OVERRIDES_LOCALSTORAGE_KEY = `${STORAGE_APP_NAME}.userOverrides`;
 export const DISMISSED_RECOMMENDED_MCP_SERVERS_LOCALSTORAGE_KEY = `${STORAGE_APP_NAME}.dismissedRecommendedMcpServers`;
 
+/** Persisted per-server MCP OAuth sessions (state/PKCE/tokens), browser-local only */
+export const MCP_OAUTH_LOCALSTORAGE_KEY = `${STORAGE_APP_NAME}.mcpOAuthSessions`;
+/** Latest MCP OAuth flow status, used to notify other tabs/windows via the storage event */
+export const MCP_OAUTH_STATUS_LOCALSTORAGE_KEY = `${STORAGE_APP_NAME}.mcpOAuthStatus`;
+
 /** Key prefix for per-conversation resumable stream state, conversationId is appended */
 export const STREAM_RESUME_LOCALSTORAGE_KEY_PREFIX = `${STORAGE_APP_NAME}.streamResume.`;
 

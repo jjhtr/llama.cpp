@@ -11,6 +11,7 @@ type DiagnosticFetchFactory = (
 	baseInit: RequestInit,
 	targetUrl: URL,
 	useProxy: boolean,
+	oauthEnabled: boolean,
 	onLog?: (log: MCPConnectionLog) => void
 ) => { fetch: typeof fetch; disable: () => void };
 
@@ -18,11 +19,20 @@ const createDiagnosticFetch = (
 	config: MCPServerConfig,
 	onLog?: (log: MCPConnectionLog) => void,
 	baseInit: RequestInit = {},
-	useProxy = false
+	useProxy = false,
+	oauthEnabled = false
 ) =>
 	(
 		MCPService as unknown as { createDiagnosticFetch: DiagnosticFetchFactory }
-	).createDiagnosticFetch('test-server', config, baseInit, new URL(config.url), useProxy, onLog);
+	).createDiagnosticFetch(
+		'test-server',
+		config,
+		baseInit,
+		new URL(config.url),
+		useProxy,
+		oauthEnabled,
+		onLog
+	);
 
 describe('MCPService', () => {
 	afterEach(() => {
@@ -150,6 +160,87 @@ describe('MCPService', () => {
 				}
 			}
 		});
+	});
+
+	it('proxies absolute cross-origin OAuth discovery requests when oauth is enabled', async () => {
+		const response = new Response('{}', {
+			headers: { 'content-type': 'application/json' },
+			status: 200
+		});
+		const fetchMock = vi.fn().mockResolvedValue(response);
+
+		vi.stubGlobal('fetch', fetchMock);
+		vi.stubGlobal('window', { location: new URL('http://localhost:8080/') });
+
+		const config: MCPServerConfig = {
+			transport: MCPTransportType.STREAMABLE_HTTP,
+			url: 'https://example.com/mcp',
+			useProxy: true
+		};
+		// The MCP SDK's auth() builds this discovery URL itself, straight off
+		// the real (unproxied) target origin - it is never pre-proxied by us.
+		const discoveryUrl = 'https://example.com/.well-known/oauth-protected-resource';
+		const controller = createDiagnosticFetch(config, undefined, {}, true, true);
+
+		await controller.fetch(discoveryUrl, { method: 'GET' });
+
+		const [requestedUrl] = fetchMock.mock.calls[0] ?? [];
+		const requestedUrlStr = requestedUrl instanceof URL ? requestedUrl.href : String(requestedUrl);
+
+		expect(requestedUrlStr).toContain('/cors-proxy');
+		expect(requestedUrlStr).toContain(encodeURIComponent(discoveryUrl));
+	});
+
+	it('does not proxy absolute cross-origin requests when oauth is disabled', async () => {
+		const response = new Response('{}', { status: 200 });
+		const fetchMock = vi.fn().mockResolvedValue(response);
+
+		vi.stubGlobal('fetch', fetchMock);
+		vi.stubGlobal('window', { location: new URL('http://localhost:8080/') });
+
+		const config: MCPServerConfig = {
+			transport: MCPTransportType.STREAMABLE_HTTP,
+			url: 'https://example.com/mcp',
+			useProxy: true
+		};
+		const otherOriginUrl = 'https://other.example.com/oauth/token';
+		const controller = createDiagnosticFetch(config, undefined, {}, true, false);
+
+		await controller.fetch(otherOriginUrl, { method: 'POST' });
+
+		const [requestedUrl] = fetchMock.mock.calls[0] ?? [];
+		const requestedUrlStr = requestedUrl instanceof URL ? requestedUrl.href : String(requestedUrl);
+
+		expect(requestedUrlStr).toBe(otherOriginUrl);
+	});
+
+	it('builds the transport with the real target url, not the proxied url, when oauth is enabled', () => {
+		vi.stubGlobal('location', new URL('http://localhost:8080/'));
+
+		const config: MCPServerConfig = {
+			oauth: true,
+			transport: MCPTransportType.STREAMABLE_HTTP,
+			url: 'https://example.com/mcp',
+			useProxy: true
+		};
+		const { transport } = MCPService.createTransport('test-server', config);
+		const transportUrl = (transport as unknown as { _url: URL })._url;
+
+		expect(transportUrl.href).toBe('https://example.com/mcp');
+	});
+
+	it('pre-proxies the transport url as before when oauth is disabled', () => {
+		vi.stubGlobal('window', { location: new URL('http://localhost:8080/') });
+
+		const config: MCPServerConfig = {
+			transport: MCPTransportType.STREAMABLE_HTTP,
+			url: 'https://example.com/mcp',
+			useProxy: true
+		};
+		const { transport } = MCPService.createTransport('test-server', config);
+		const transportUrl = (transport as unknown as { _url: URL })._url;
+
+		expect(transportUrl.href).toContain('/cors-proxy');
 	});
 
 	it('DELETE request with CORS proxy should return a fake 200 response', async () => {

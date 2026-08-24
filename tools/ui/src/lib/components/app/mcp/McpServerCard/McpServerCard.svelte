@@ -74,6 +74,7 @@
 			server.url,
 			server.headers || '',
 			server.useProxy || false,
+			server.oauth || false,
 			displayName
 		);
 	}
@@ -86,24 +87,35 @@
 		}
 	}
 
-	function saveEditing(url: string, headers: string, useProxy: boolean, name?: string) {
+	function saveEditing(
+		url: string,
+		headers: string,
+		useProxy: boolean,
+		oauth: boolean,
+		name?: string
+	) {
 		onUpdate({
 			// undefined = prefill untouched, keep any existing custom name;
 			// empty string = field cleared, back to the automatic label
 			displayName: name === undefined ? server.displayName : name.trim() || undefined,
 			headers: headers || undefined,
+			oauth: oauth,
 			url: url,
 			useProxy: useProxy
 		});
 		isEditing = false;
 
 		if (server.enabled && url) {
-			setTimeout(() => mcpStore.runHealthCheck({ ...server, url, useProxy }), 100);
+			setTimeout(() => mcpStore.runHealthCheck({ ...server, oauth, url, useProxy }), 100);
 		}
 	}
 
 	function handleDeleteClick() {
 		showDeleteDialog = true;
+	}
+
+	function handleAuthorize() {
+		void mcpStore.authorizeServer(server.id);
 	}
 </script>
 
@@ -114,6 +126,7 @@
 			serverId={server.id}
 			serverUrl={server.url}
 			serverUseProxy={server.useProxy}
+			serverOAuth={server.oauth}
 			serverLabel={displayName}
 			onSave={saveEditing}
 			onCancel={cancelEditing}
@@ -188,9 +201,11 @@
 
 			<McpServerCardActions
 				{isHealthChecking}
+				showAuthorize={Boolean(server.oauth)}
 				onEdit={startEditing}
 				onRefresh={handleHealthCheck}
 				onDelete={handleDeleteClick}
+				onAuthorize={handleAuthorize}
 			/>
 		</div>
 	{/if}
