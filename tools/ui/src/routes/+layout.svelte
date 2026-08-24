@@ -17,6 +17,7 @@
 	} from '$lib/constants';
 	import { useKeyboardShortcuts } from '$lib/hooks/use-keyboard-shortcuts.svelte';
 	import { usePwa } from '$lib/hooks/use-pwa.svelte';
+	import { BrowserMcpOAuthProvider } from '$lib/services/mcp-oauth.service';
 	import { RouterService } from '$lib/services/router.service';
 	import {
 		chatStore,
@@ -36,6 +37,12 @@
 	import { pwaAssetsHead } from 'virtual:pwa-assets/head';
 
 	let { children } = $props();
+
+	// True for the tiny popup window the OAuth "Authorize" button opens, once
+	// it's been redirected back here with the provider's response. Rendering
+	// the full chat UI for the instant before that popup closes itself is
+	// just a distracting flash, so it gets a minimal placeholder instead.
+	const isOAuthCallback = browser && BrowserMcpOAuthProvider.hasCallbackParams();
 
 	// migrations and store startup, ordered explicitly instead of import side effects
 	void initStores();
@@ -142,6 +149,14 @@
 	}
 
 	onMount(() => {
+		if (isOAuthCallback) {
+			// This window is the OAuth popup and about to close itself; none of
+			// the normal app startup work is worth doing here.
+			void mcpStore.completeOAuthCallback();
+
+			return;
+		}
+
 		updateFavicon();
 		// snapshot of every backend running stream on first load, populates the sidebar spinners
 		// so the user sees each conv that has a live inference, even ones not opened yet
@@ -281,37 +296,43 @@
 <svelte:window onkeydown={handleKeydown} bind:innerHeight bind:innerWidth />
 <svelte:document onvisibilitychange={handleVisibilityChange} />
 
-<Tooltip.Provider delayDuration={TOOLTIP_DELAY_DURATION}>
-	<div class="flex flex-col md:flex-row">
-		<SidebarNavigation
-			onSearchClick={() => {
-				if (deviceStore.isMobile) {
-					goto(ROUTES.SEARCH);
-				} else if (chatSidebar?.activateSearchMode) {
-					chatSidebar.activateSearchMode();
-				}
-			}}
-		/>
-
-		<div class="flex-1">
-			{@render children?.()}
-		</div>
+{#if isOAuthCallback}
+	<div class="flex h-dvh items-center justify-center text-sm text-muted-foreground">
+		Completing sign-in…
 	</div>
+{:else}
+	<Tooltip.Provider delayDuration={TOOLTIP_DELAY_DURATION}>
+		<div class="flex flex-col md:flex-row">
+			<SidebarNavigation
+				onSearchClick={() => {
+					if (deviceStore.isMobile) {
+						goto(ROUTES.SEARCH);
+					} else if (chatSidebar?.activateSearchMode) {
+						chatSidebar.activateSearchMode();
+					}
+				}}
+			/>
 
-	<ModeWatcher />
+			<div class="flex-1">
+				{@render children?.()}
+			</div>
+		</div>
 
-	<Toaster richColors />
-</Tooltip.Provider>
+		<ModeWatcher />
 
-<!-- PWA update prompt + version -->
-<div class="fixed right-4 bottom-4 z-9999 flex flex-col items-end gap-1">
-	{#if showBuildVersion && versionStore.build}
-		<span class="text-[10px] tabular-nums text-muted-foreground">{versionStore.build}</span>
-	{/if}
+		<Toaster richColors />
+	</Tooltip.Provider>
 
-	<PwaRefreshAlert
-		needRefresh={$needRefresh || pwa.needRefreshByStorage}
-		forceReload={pwa.needRefreshByStorage}
-		{updateServiceWorker}
-	/>
-</div>
+	<!-- PWA update prompt + version -->
+	<div class="fixed right-4 bottom-4 z-9999 flex flex-col items-end gap-1">
+		{#if showBuildVersion && versionStore.build}
+			<span class="text-[10px] tabular-nums text-muted-foreground">{versionStore.build}</span>
+		{/if}
+
+		<PwaRefreshAlert
+			needRefresh={$needRefresh || pwa.needRefreshByStorage}
+			forceReload={pwa.needRefreshByStorage}
+			{updateServiceWorker}
+		/>
+	</div>
+{/if}
