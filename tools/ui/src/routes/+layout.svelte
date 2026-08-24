@@ -150,9 +150,15 @@
 
 	onMount(() => {
 		if (isOAuthCallback) {
-			// This window is the OAuth popup and about to close itself; none of
-			// the normal app startup work is worth doing here.
-			void mcpStore.completeOAuthCallback();
+			// This window is the OAuth popup. completeOAuthCallback() closes it
+			// on success; guard against a failed exchange (wrong PKCE verifier,
+			// network error, provider rejecting the request, ...) leaving it
+			// stuck showing the placeholder forever instead of closing.
+			void mcpStore.completeOAuthCallback().finally(() => {
+				if (globalThis.opener) {
+					globalThis.close?.();
+				}
+			});
 
 			return;
 		}

@@ -417,6 +417,17 @@ export class BrowserMcpOAuthProvider implements OAuthClientProvider {
 	): Promise<void> {
 		this.beginInteractiveAuthorization(popup);
 
+		// A previous, still-in-flight attempt (e.g. Authorize clicked again
+		// before an earlier popup finished, or before its redirect ever
+		// completed) may have left a state/PKCE verifier pair behind. state()
+		// reuses whatever is stored for this serverId, but codeVerifier is
+		// regenerated fresh on every authInternal() call - so without this,
+		// starting a new attempt overwrites the verifier an older, still-live
+		// redirect depends on while keeping the same state, and the code that
+		// redirect eventually returns fails PKCE verification against the
+		// verifier this new attempt just wrote.
+		writeSession(serverId, { codeVerifier: undefined, state: undefined });
+
 		const provider = new BrowserMcpOAuthProvider({ serverId, serverUrl, useProxy });
 
 		try {
